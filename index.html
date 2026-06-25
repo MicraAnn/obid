@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Облікове табло обідів</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+
+        /* Стилі для вікна авторизації */
+        .auth-container {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+            width: 100%;
+            max-width: 350px;
+            text-align: center;
+            margin-top: 50px;
+        }
+
+        /* Головний контент додатка */
+        .app-content {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .form-container {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-bottom: 10px;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        .btn-clear {
+            background-color: #e74c3c;
+        }
+
+        .btn-clear:hover {
+            background-color: #c0392b;
+        }
+
+        .table-container {
+            width: 100%;
+            max-width: 600px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+        }
+
+        th {
+            background-color: #2c3e50;
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen" class="auth-container">
+        <h2>🔒 Вхід для співробітників</h2>
+        <p>Введіть секретний код вашої компанії:</p>
+        <div class="form-group">
+            <input type="password" id="secret-password" placeholder="Пароль доступу">
+        </div>
+        <button onclick="checkPassword()">Увійти</button>
+        <p id="error-msg" style="color: red; display: none;">Невірний код! Доступ закрито.</p>
+    </div>
+
+    <div id="app-screen" class="app-content" style="display: none;">
+        <h1>🕒 Графік обідніх перерв</h1>
+
+        <div class="form-container">
+            <div class="form-group">
+                <label for="employee-name">Ім'я співробітника:</label>
+                <input type="text" id="employee-name" placeholder="Наприклад, Олена">
+            </div>
+            <div class="form-group">
+                <label for="start-time">Початок обіду:</label>
+                <input type="time" id="start-time">
+            </div>
+            <div class="form-group">
+                <label for="end-time">Кінець обіду:</label>
+                <input type="time" id="end-time">
+            </div>
+            <button onclick="addLunchTime()">Зафіксувати час</button>
+            <button class="btn-clear" onclick="clearTracks()">Очистити список</button>
+        </div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Співробітник</th>
+                        <th>Час перерви</th>
+                    </tr>
+                </thead>
+                <tbody id="lunch-table-body">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Секретний пароль
+        const SECRET_CODE = "159";
+
+        // Перевірка пароля
+        function checkPassword() {
+            const enteredPassword = document.getElementById('secret-password').value;
+            const errorMsg = document.getElementById('error-msg');
+
+            if (enteredPassword === SECRET_CODE) {
+                // Ховаємо вікно входу
+                document.getElementById('auth-screen').style.display = 'none';
+                // Показуємо додаток
+                document.getElementById('app-screen').style.display = 'flex';
+                // Завантажуємо дані в таблицю
+                renderTable();
+            } else {
+                // Показуємо повідомлення про помилку
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        // Логіка роботи з локальним сховищем (LocalStorage)
+        function getLunchesFromStorage() {
+            const storedData = localStorage.getItem('lunches');
+            return storedData ? JSON.parse(storedData) : [];
+        }
+
+        function renderTable() {
+            const tableBody = document.getElementById('lunch-table-body');
+            tableBody.innerHTML = ""; 
+            
+            const lunches = getLunchesFromStorage();
+
+            lunches.forEach(item => {
+                const newRow = document.createElement('tr');
+                const nameCell = document.createElement('td');
+                nameCell.textContent = item.name;
+                const timeCell = document.createElement('td');
+                timeCell.textContent = `з ${item.start} до ${item.end}`;
+
+                newRow.appendChild(nameCell);
+                newRow.appendChild(timeCell);
+                tableBody.appendChild(newRow);
+            });
+        }
+
+        function addLunchTime() {
+            const name = document.getElementById('employee-name').value;
+            const startTime = document.getElementById('start-time').value;
+            const endTime = document.getElementById('end-time').value;
+
+            if (name.trim() === "" || startTime === "" || endTime === "") {
+                alert("Будь ласка, заповніть усі поля!");
+                return;
+            }
+
+            const newLunch = { name: name, start: startTime, end: endTime };
+            const lunches = getLunchesFromStorage();
+            lunches.push(newLunch);
+            localStorage.setItem('lunches', JSON.stringify(lunches));
+
+            renderTable();
+
+            document.getElementById('employee-name').value = "";
+            document.getElementById('start-time').value = "";
+            document.getElementById('end-time').value = "";
+        }
+
+        function clearTracks() {
+            if (confirm("Ви впевнені, що хочете очистити весь список перерв?")) {
+                localStorage.removeItem('lunches');
+                renderTable();
+            }
+        }
+    </script>
+
+</body>
+</html>
