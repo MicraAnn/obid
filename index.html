@@ -169,16 +169,24 @@
     </div>
 
     <script>
-        // Пароль для входу в додаток
+        // Пароль для входу
         const SECRET_CODE = "159";
 
         // === НАЛАШТУВАННЯ БАЗИ ДАНИХ ===
-        // УВАГА: Заміни ці два рядки своїми даними із Supabase Settings -> API
-        const SUPABASE_URL = "Тhttps://cyepeoracbvfjcbndlic.supabase.co/rest/v1/"; 
+        // ОБОВ'ЯЗКОВО заміни ці два тексти на свої реальні ключі із Supabase!
+        const SUPABASE_URL = "cyepeoracbvfjcbndlic"; 
         const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN5ZXBlb3JhY2J2ZmpjYm5kbGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIzODYzNDQsImV4cCI6MjA5Nzk2MjM0NH0.KM_LTQHNDqdHq71IVlrfKaRz5nL5fs_lqA7pjMIBPMA";
 
-        // Ініціалізація клієнта Supabase
-        const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        let supabase = null;
+
+        // Безпечна ініціалізація бази даних
+        try {
+            if (SUPABASE_URL !== "ТВІЙ_SUPABASE_URL" && SUPABASE_ANON_KEY !== "ТВІЙ_ANON_KEY") {
+                supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            }
+        } catch (e) {
+            console.error("Помилка ініціалізації бази:", e);
+        }
 
         // Перевірка пароля
         function checkPassword() {
@@ -186,96 +194,117 @@
             const errorMsg = document.getElementById('error-msg');
 
             if (enteredPassword === SECRET_CODE) {
+                // Впускаємо користувача незалежно від того, чи працює база даних
                 document.getElementById('auth-screen').style.display = 'none';
                 document.getElementById('app-screen').style.display = 'flex';
-                // Завантажуємо дані з онлайн-бази
+                
+                // Пробуємо завантажити дані
                 loadDataFromDatabase();
             } else {
                 errorMsg.style.display = 'block';
             }
         }
 
-        // ЗАВАНТАЖЕННЯ ДАНИХ З ІНТЕРНЕТУ
+        // ЗАВАНТАЖЕННЯ ДАНИХ
         async function loadDataFromDatabase() {
             const tableBody = document.getElementById('lunch-table-body');
-            tableBody.innerHTML = "<tr><td colspan='2'>Завантаження даних...</td></tr>";
-
-            // Беремо дані з таблиці 'lunches' та сортуємо за часом створення
-            const { data, error } = await supabase
-                .from('lunches')
-                .select('*')
-                .order('created_at', { ascending: true });
-
-            if (error) {
-                alert("Помилка завантаження даних: " + error.message);
+            
+            if (!supabase) {
+                tableBody.innerHTML = "<tr><td colspan='2' style='color: orange; text-align: center;'>⚠️ Додаток відкрито, але не вказано правильні ключі SUPABASE_URL та SUPABASE_ANON_KEY в коді файлу index.html.</td></tr>";
                 return;
             }
 
-            tableBody.innerHTML = ""; 
+            tableBody.innerHTML = "<tr><td colspan='2' style='text-align: center;'>Завантаження даних...</td></tr>";
 
-            if(data.length === 0) {
-                tableBody.innerHTML = "<tr><td colspan='2' style='text-align:center; color: #7f8c8d;'>Список порожній. Будьте першим!</td></tr>";
-                return;
+            try {
+                const { data, error } = await supabase
+                    .from('lunches')
+                    .select('*')
+                    .order('created_at', { ascending: true });
+
+                if (error) {
+                    tableBody.innerHTML = `<tr><td colspan='2' style='color: red;'>Помилка бази даних: ${error.message}<br><small>Перевірте, чи ви вимкнули RLS при створенні таблиці 'lunches'.</small></td></tr>`;
+                    return;
+                }
+
+                tableBody.innerHTML = ""; 
+
+                if(data.length === 0) {
+                    tableBody.innerHTML = "<tr><td colspan='2' style='text-align:center; color: #7f8c8d;'>Список порожній. Будьте першим!</td></tr>";
+                    return;
+                }
+
+                data.forEach(item => {
+                    const newRow = document.createElement('tr');
+                    const nameCell = document.createElement('td');
+                    nameCell.textContent = item.name;
+                    const timeCell = document.createElement('td');
+                    timeCell.textContent = `з ${item.start_time} до ${item.end_time}`;
+
+                    newRow.appendChild(nameCell);
+                    newRow.appendChild(timeCell);
+                    tableBody.appendChild(newRow);
+                });
+            } catch (err) {
+                tableBody.innerHTML = `<tr><td colspan='2' style='color: red;'>Критична помилка мережі: ${err.message}</td></tr>`;
             }
-
-            data.forEach(item => {
-                const newRow = document.createElement('tr');
-                const nameCell = document.createElement('td');
-                nameCell.textContent = item.name;
-                const timeCell = document.createElement('td');
-                timeCell.textContent = `з ${item.start_time} до ${item.end_time}`;
-
-                newRow.appendChild(nameCell);
-                newRow.appendChild(timeCell);
-                tableBody.appendChild(newRow);
-            });
         }
 
-        // ВІДПРАВКА НОВОГО ЗАПИСУ В БАЗУ ДАНИХ
+        // ВІДПРАВКА ДАНИХ
         async function addLunchTime() {
             const name = document.getElementById('employee-name').value;
             const startTime = document.getElementById('start-time').value;
             const endTime = document.getElementById('end-time').value;
+
+            if (!supabase) {
+                alert("Неможливо зберегти: База даних не налаштована!");
+                return;
+            }
 
             if (name.trim() === "" || startTime === "" || endTime === "") {
                 alert("Будь ласка, заповніть усі поля!");
                 return;
             }
 
-            // Відправляємо дані в Supabase
-            const { error } = await supabase
-                .from('lunches')
-                .insert([{ name: name, start_time: startTime, end_time: endTime }]);
-
-            if (error) {
-                alert("Не вдалося зберегти: " + error.message);
-                return;
-            }
-
-            // Перезавантажуємо таблицю, щоб побачити оновлення
-            loadDataFromDatabase();
-
-            // Очищаємо форму
-            document.getElementById('employee-name').value = "";
-            document.getElementById('start-time').value = "";
-            document.getElementById('end-time').value = "";
-        }
-
-        // ОЧИЩЕННЯ ТАБЛИЦІ ДЛЯ ВСІХ Співробітників
-        async function clearTracks() {
-            if (confirm("Ви впевнені, що хочете видалити ВСІ записи з хмари? Це оновить список для кожного співробітника.")) {
-                // Видаляємо всі рядки, де id не порожній
+            try {
                 const { error } = await supabase
                     .from('lunches')
-                    .delete()
-                    .neq('id', 0); 
+                    .insert([{ name: name, start_time: startTime, end_time: endTime }]);
 
                 if (error) {
-                    alert("Помилка очищення: " + error.message);
+                    alert("Не вдалося зберегти: " + error.message);
                     return;
                 }
 
                 loadDataFromDatabase();
+
+                document.getElementById('employee-name').value = "";
+                document.getElementById('start-time').value = "";
+                document.getElementById('end-time').value = "";
+            } catch (err) {
+                alert("Помилка відправки: " + err.message);
+            }
+        }
+
+        // ОЧИЩЕННЯ
+        async function clearTracks() {
+            if (!supabase) return;
+            if (confirm("Ви впевнені, що хочете видалити ВСІ записи з хмари?")) {
+                try {
+                    const { error } = await supabase
+                        .from('lunches')
+                        .delete()
+                        .neq('id', 0); 
+
+                    if (error) {
+                        alert("Помилка очищення: " + error.message);
+                        return;
+                    }
+
+                    loadDataFromDatabase();
+                } catch (err) {
+                    alert("Помилка: " + err.message);
+                }
             }
         }
     </script>
